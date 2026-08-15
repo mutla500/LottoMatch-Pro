@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Lotto Matching Machine</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #e74c3c;
+            text-align: center;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        input, button {
+            padding: 10px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        .number-badge {
+            display: inline-block;
+            background: #e74c3c;
+            color: white;
+            padding: 5px 10px;
+            margin: 2px;
+            border-radius: 50%;
+        }
+        .match-highlight {
+            background: #2ecc71;
+            padding: 2px 8px;
+            border-radius: 3px;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin: 20px 0;
+        }
+        .stat-box {
+            text-align: center;
+            padding: 10px;
+            background: #ecf0f1;
+            border-radius: 5px;
+        }
+        .stat-number {
+            font-size: 24px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        #result-container {
+            margin-top: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎰 Lotto Matching Machine</h1>
+        
+        <div class="section">
+            <h2>Set Your Numbers</h2>
+            <input type="text" id="numbers-input" placeholder="Enter 19 numbers separated by commas">
+            <button onclick="setNumbers()">Set Numbers</button>
+            <div id="current-numbers"></div>
+        </div>
+        
+        <div class="section">
+            <h2>Controls</h2>
+            <button onclick="runMatch()">🔍 Run Matching</button>
+            <button onclick="showAnalysis()">📊 Show Analysis</button>
+            <button onclick="getPredictions()">🔮 Get Predictions</button>
+            <button onclick="generateSample()">🔄 Generate Sample Data</button>
+        </div>
+        
+        <div id="stats-container" class="stats" style="display:none;">
+            <div class="stat-box">
+                <div class="stat-number" id="total-draws">0</div>
+                <div>Total Draws</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number" id="total-matches">0</div>
+                <div>Total Matches</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number" id="best-match">0</div>
+                <div>Best Match</div>
+            </div>
+        </div>
+        
+        <div id="result-container"></div>
+    </div>
+    
+    <script>
+        // Your 19 numbers
+        let myNumbers = [];
+        
+        function setNumbers() {
+            const input = document.getElementById('numbers-input').value;
+            const numbers = input.split(',').map(n => parseInt(n.trim()));
+            
+            if (numbers.length !== 19) {
+                alert('Please enter exactly 19 numbers');
+                return;
+            }
+            
+            fetch('/set_numbers', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({numbers: numbers})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    myNumbers = numbers;
+                    document.getElementById('current-numbers').innerHTML = 
+                        'Your numbers: ' + numbers.map(n => `<span class="number-badge">${n}</span>`).join('');
+                }
+            });
+        }
+        
+        function runMatch() {
+            fetch('/match')
+            .then(response => response.json())
+            .then(data => {
+                displayMatches(data.matches);
+            });
+        }
+        
+        function displayMatches(matches) {
+            const container = document.getElementById('result-container');
+            container.innerHTML = '';
+            
+            if (!matches || matches.length === 0) {
+                container.innerHTML = '<p>No matches found. Add some historical data first!</p>';
+                return;
+            }
+            
+            // Update stats
+            document.getElementById('stats-container').style.display = 'flex';
+            document.getElementById('total-draws').textContent = matches.length;
+            
+            let matchCounts = {};
+            matches.forEach(m => {
+                matchCounts[m.match_count] = (matchCounts[m.match_count] || 0) + 1;
+            });
+            
+            let html = '<h3>📈 Match Results</h3>';
+            
+            // Show top matches
+            if (matches.length > 0) {
+                const best = matches[0];
+                html += `<div class="section" style="background: #fff3cd;">
+                    <h4>🏆 Best Match: ${best.match_count} numbers</h4>
+                    <p>Date: ${best.date}</p>
+                    <p>Draw numbers: ${best.draw_numbers.join(', ')}</p>
+                    <p>Your matched: ${best.matched_numbers.join(', ')}</p>
+                </div>`;
+            }
+            
+            // Show all matches
+            html += '<h4>All Matches:</h4>';
+            matches.slice(0, 20).forEach((m, i) => {
+                const stars = '⭐'.repeat(m.match_count);
+                html += `<div style="border-bottom: 1px solid #eee; padding: 5px;">
+                    ${i+1}. ${m.date} - ${m.match_count} matches ${stars}
+                    <br>Matched: ${m.matched_numbers.join(', ')}
+                </div>`;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        function showAnalysis() {
+            fetch('/analysis')
+            .then(response => response.json())
+            .then(data => {
+                if (!data) {
+                    alert('No data available. Run matching first!');
+                    return;
+                }
+                
+                let html = '<h3>📊 Pattern Analysis</h3>';
+                html += `<p>Average match count: ${data.average_match_count?.toFixed(2) || 'N/A'}</p>`;
+                
+                if (data.match_frequency) {
+                    html += '<h4>Match Frequency:</h4>';
+                    for (let [count, freq] of Object.entries(data.match_frequency).sort((a,b) => b[1] - a[1])) {
+                        html += `<p>${count} matches: ${freq} times</p>`;
+                    }
+                }
+                
+                if (data.number_frequency) {
+                    html += '<h4>Most Frequent Numbers:</h4>';
+                    const sorted = Object.entries(data.number_frequency).sort((a,b) => b[1] - a[1]).slice(0, 10);
+                    sorted.forEach(([num, freq]) => {
+                        html += `<p>Number ${num}: ${freq} times</p>`;
+                    });
+                }
+                
+                document.getElementById('result-container').innerHTML = html;
+            });
+        }
+        
+        function getPredictions() {
+            fetch('/predict')
+            .then(response => response.json())
+            .then(data => {
+                if (data.predictions) {
+                    document.getElementById('result-container').innerHTML = `
+                        <div class="section" style="background: #d4edda;">
+                            <h3>🔮 Predictions for Next Draw</h3>
+                            <div style="font-size: 24px; padding: 10px;">
+                                ${data.predictions.map(n => `<span class="number-badge">${n}</span>`).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+        }
+        
+        function generateSample() {
+            fetch('/generate_sample', {method: 'POST'})
+            .then(() => {
+                alert('Sample data generated successfully!');
+            });
+        }
+    </script>
+</body>
+</html>
